@@ -1,12 +1,12 @@
-# data, outputs and environments
-data/
-runs/
-results/
-logs/
-smoke/
-envs/
-third_party/
-hf_staging/
+# data, outputs and environments (anchored to the repository root: scout/data/ is source code)
+/data/
+/runs/
+/results/
+/logs/
+/smoke/
+/envs/
+/third_party/
+/hf_staging/
 # weights
 *.pt
 *.pth

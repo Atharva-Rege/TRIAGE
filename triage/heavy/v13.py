@@ -141,8 +141,9 @@ def prepare(heavy, c, spec, force_cpu):
     geom = geom_for_case(c["meta"], heavy.plans_dict(), props_from_nnunet(props))
     if geom.heavy != [int(v) for v in data.shape[1:]]:
         raise RuntimeError(f"{c['case']}: heavy shape {list(data.shape[1:])} vs geometry {geom.heavy}")
-    P = torch.from_numpy(np.load(c["light"]).astype(np.float32))
-    gt = torch.from_numpy(np.ascontiguousarray(heavy.read_seg(c["gt"]))).to(heavy.device)
+    # c["P"] (array) instead of c["light"] (path) and no c["gt"]: triage.infer on new scans; values and order of operations unchanged
+    P = torch.from_numpy((c["P"] if "P" in c else np.load(c["light"])).astype(np.float32))
+    gt = torch.from_numpy(np.ascontiguousarray(heavy.read_seg(c["gt"]))).to(heavy.device) if c.get("gt") else None
     x, revert = heavy.pad(data)
     space = ScoutSpace(c["meta"], 1)
     t1 = time.perf_counter()
@@ -232,6 +233,26 @@ def fit13_case(heavy, c, spec, force_cpu=False):
     return rows, [win], info
 
 
+def run_windows13(heavy, x, starts, g, kappa, lam, n_h, floor_h, dev):
+    """Heavy stage of the heavy-grid family at one operating point (test13_case, triage.infer): identity pass on each selected window,
+    the seven mirrored passes where kappa * G_w >= 7 * lambda (always for kappa >= 1e9, never for kappa <= 0), Gaussian-weighted logit
+    accumulation. Returns the blend, the passes, the number of mirrored windows and the per-window mirroring flags."""
+    extra = len(heavy.flips)
+    blend = LogitBlend(heavy.n_out, x.shape[1:], dev)
+    passes, mirrored, flags = 0, 0, []
+    for st in starts:
+        lg = heavy.window(x, st)
+        passes += 1
+        m = bool(kappa >= 1e9 or (kappa > 0 and kappa * risk_mass(heavy, heavy.prob(lg), g, n_h, floor_h) >= extra * lam))
+        if m:
+            lg = heavy.mirrored(x, st, lg)
+            passes += extra
+            mirrored += 1
+        flags.append(m)
+        blend.add(st, lg, g)
+    return blend, passes, mirrored, flags
+
+
 def test13_case(heavy, c, spec, force_cpu=False):
     sv = spec["save"]
     lam, kappa, beta = float(sv["lam"]), float(sv["kappa"]), float(sv["beta"])
@@ -246,18 +267,9 @@ def test13_case(heavy, c, spec, force_cpu=False):
     g = s["g"]
     n_h, floor_h = mass_tools(heavy, s, spec) if 0 < kappa < 1e9 else (None, None)
     extra = len(heavy.flips)
-    blend = LogitBlend(heavy.n_out, x.shape[1:], dev)
-    passes, mirrored = 0, 0
     sync()
     t1 = time.perf_counter()
-    for st in starts:
-        lg = heavy.window(x, st)
-        passes += 1
-        if kappa >= 1e9 or (kappa > 0 and kappa * risk_mass(heavy, heavy.prob(lg), g, n_h, floor_h) >= extra * lam):
-            lg = heavy.mirrored(x, st, lg)
-            passes += extra
-            mirrored += 1
-        blend.add(st, lg, g)
+    blend, passes, mirrored, _ = run_windows13(heavy, x, starts, g, kappa, lam, n_h, floor_h, dev)
     sync()
     t_net = time.perf_counter() - t1
     light = LightMap(s["P"].to(heavy.device), axis_map(s["geom"], s["space"]), s["data_shape"], heavy.device)

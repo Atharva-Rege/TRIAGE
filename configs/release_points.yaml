@@ -1,0 +1,201 @@
+# TRIAGE release operating points: the configuration behind each row of the paper's main table
+# ("Test results at the locked operating point"), one entry per (dataset, heavy model) with released weights.
+#
+# family free       : v1.2 selection rule on freely placed windows (triage/place.py Layout + greedy, Tukey trust profile with taper tau,
+#                     probability-space fusion triage/fuse.py Blend, selective mirroring triage/heavy/worker.py mirror_set);
+#                     run by triage.test12 (worker mode 'test', fit_case + save_point) for the paper. Lock: locks/v12*.json.
+# family heavy_grid : heavy-grid fallback (paper section 'Heavy-grid fallback', marked with a section sign): the same rule applied to the
+#                     heavy model's own step-0.5 grid windows (triage/heavy/v13.py Greedy, Gaussian weights, LogitBlend);
+#                     run by triage.grid12 test (worker mode 'test13', test13_case). Lock: locks/grid_*.json. No taper (tau: null).
+# Not headline: locks/lock.json and locks/<ds>_<heavy>.json are the superseded v1 rule (identical values to v1.2 on AMOS, BraTS,
+# Pancreas nnU-Net and Liver U-Mamba); locks/v13_*.json are the heavy-grid family fitted on every pair (paper appendix, not the main table);
+# locks/v12_{kits_umamba_bot,pancreas_umamba_bot,liver_nnunet_3d_fullres}.json record that v1.2 had no qualifying point (selected: null).
+# AMOS SegResNet (main-table row) is not part of the released weights.
+#
+# Operating point: tau = taper of the trust profile (free only), kappa = mirroring weight (mirror a window iff kappa * G_w >= 7 * lambda;
+# kappa 0 = never, 1e9 = always), beta = scout weight in the fusion, lam = price per heavy pass (lambda*), lam_i = its index in lam_grid.
+# lam_grid: the price grid of the fit (free: results/triage/<ds>/fit/<heavy>/fit_spec.json lambdas[tau], data-driven per pair;
+# heavy_grid: configs/triage_v13.yaml, 0.016 * 0.5**j for j < 16, then -1). tau, kappa, beta come from configs/triage.yaml fit grids.
+# The values are copied from the lock files; tools/check_release.py and triage.infer verify that both agree.
+# floors: per-class size floors n_c (scout-grid voxels; 5th percentile of the training split's class sizes, triage.gain.class_floors with
+# configs/triage.yaml sim.floor_percentile; background floor 1 except BraTS regions), as in every fit/test spec of the paper.
+# paper_test: the paper's test run of this configuration (results/triage/<ds>/<run>/<heavy>/test_rows_windows.jsonl): per-volume means,
+# pass range, and one example case (first test case id) with its windows, mirrored windows, passes and mean Dice (triage.fuse.seg_dice).
+
+schema: 1
+datasets:
+  amos:
+    modality: ct
+    n_classes: 16
+    input: "one CT volume per case (abdomen, HU), e.g. amos_0001.nii.gz"
+    labels: "0 background, 1-15 AMOS organs (dataset.json of the heavy model)"
+    floors: [1.0, 5814.0326737177575, 6405.490690515361, 6467.503853386825, 440.9227049111149, 361.44873781644816, 66219.11552942617, 9112.669728914309, 4253.806544287661, 3321.40736792297, 2974.3871998761633, 135.26405443080827, 152.83088232970155, 2398.2593915158022, 2208.8027469781427, 1087.457134463396]
+  brats:
+    modality: mri
+    n_classes: 4    # background + 3 labels; scored as the regions WT, TC, ET
+    input: "one folder per case with the four MRI sequences t1c, t1n, t2f, t2w (BraTS 2023 naming <case>-t1c.nii.gz ... or nnU-Net naming <case>_0000..0003.nii.gz in the order T1C, T1N, T2F, T2W), co-registered, skull-stripped"
+    labels: "BraTS labels: 1 NCR, 2 ED, 3 ET (regions WT, TC, ET)"
+    floors: [22114.05614964895, 2856.45292943688, 1626.677833415788]
+  kits:
+    modality: ct
+    n_classes: 4
+    input: "one CT volume per case (kidney, HU)"
+    labels: "0 background, 1 kidney, 2 tumour, 3 cyst"
+    floors: [1.0, 18348.647723699887, 223.7630430678529, 13.460012799213205]
+  pancreas:
+    modality: ct
+    n_classes: 3
+    input: "one CT volume per case (portal-venous abdomen, HU)"
+    labels: "0 background, 1 pancreas, 2 tumour"
+    floors: [1.0, 4692.388211494864, 194.51670611975217]
+  totalseg:
+    modality: ct
+    n_classes: 25
+    input: "one CT volume per case (HU)"
+    labels: "0 background, 1-24 TotalSegmentator organs (dataset.json of the heavy model)"
+    floors: [1.0, 3441.3549279300396, 310.065716165821, 560.9101086346034, 15.672162356847828, 36368.33144752467, 4709.495742582918, 560.631829818876, 63.342663628858105, 77.60240713453804, 2678.823577808154, 2334.8454120518213, 43.11890681623727, 3988.299657823483, 1380.5549382654478, 673.2226245853212, 1109.199309493244, 263.52969340939296, 428.60724306730026, 142.94455661261912, 1487.3923606661224, 2289.377080569439, 3.26807554552367, 463.15471567908213, 294.586645702211]
+  liver:
+    modality: ct
+    n_classes: 3
+    input: "one CT volume per case (abdomen, HU)"
+    labels: "0 background, 1 liver, 2 tumour"
+    floors: [1.0, 68486.26078817493, 37.518407251920834]
+pairs:
+  brats:
+    nnunet_3d_fullres:
+      lock: locks/v12.json
+      family: free
+      tau: 0.25
+      kappa: 0.0
+      beta: 0.5
+      lam: 0.001951314618759134
+      lam_i: 2
+      lam_grid: [1.0e+30, 0.05779931481661579, 0.001951314618759134, 0.0007190880512503555, 0.0003334915129477197, 0.0001067487401212437, 7.173373778511389e-05, -1.0]
+      paper_test: {cases: 200, mean_dice: 0.9106, windows_mean: 1.9, passes_mean: 1.9, passes_min: 1, passes_max: 5, default_passes_mean: 58.9,
+                   example: {case: BraTS-GLI-00003-000, windows: 2, mirrored: 0, passes: 2, dice: 0.9718, default_passes: 64}}
+    umamba_bot:
+      lock: locks/v12.json
+      family: free
+      tau: 0.25
+      kappa: 0.3
+      beta: 0.5
+      lam: 0.001951314618759134
+      lam_i: 2
+      lam_grid: [1.0e+30, 0.05779931481661579, 0.001951314618759134, 0.0007190880512503555, 0.0003334915129477197, 0.0001067487401212437, 7.173373778511389e-05, -1.0]
+      paper_test: {cases: 200, mean_dice: 0.9151, windows_mean: 1.9, passes_mean: 2.0, passes_min: 1, passes_max: 16, default_passes_mean: 58.9,
+                   example: {case: BraTS-GLI-00003-000, windows: 2, mirrored: 0, passes: 2, dice: 0.9717, default_passes: 64}}
+  amos:
+    nnunet_3d_fullres:
+      lock: locks/v12.json
+      family: free
+      tau: 0.5
+      kappa: 10.0
+      beta: 0.0
+      lam: 0.002040836569650357
+      lam_i: 6
+      lam_grid: [1.0e+30, 0.019353427238867113, 0.010769393610122635, 0.008051025377581622, 0.006083050968839327, 0.003492166188498007, 0.002040836569650357, 0.000846733054548328, 0.0004925936597492416, 0.00015230961754824718, 0.00010143432373003428, 5.0053621749446324e-05, -1.0]
+      paper_test: {cases: 100, mean_dice: 0.9018, windows_mean: 7.7, passes_mean: 61.2, passes_min: 48, passes_max: 80, default_passes_mean: 2081.8,
+                   example: {case: amos_0008, windows: 7, mirrored: 7, passes: 56, dice: 0.8691, default_passes: 3136}}
+    umamba_bot:
+      lock: locks/v12.json
+      family: free
+      tau: 0.5
+      kappa: 3.0
+      beta: 0.0
+      lam: 0.002040836569650357
+      lam_i: 6
+      lam_grid: [1.0e+30, 0.019353427238867113, 0.010769393610122635, 0.008051025377581622, 0.006083050968839327, 0.003492166188498007, 0.002040836569650357, 0.000846733054548328, 0.0004925936597492416, 0.00015230961754824718, 0.00010143432373003428, 5.0053621749446324e-05, -1.0]
+      paper_test: {cases: 100, mean_dice: 0.9047, windows_mean: 7.7, passes_mean: 42.8, passes_min: 14, passes_max: 73, default_passes_mean: 2081.8,
+                   example: {case: amos_0008, windows: 7, mirrored: 4, passes: 35, dice: 0.8688, default_passes: 3136}}
+  kits:
+    nnunet_3d_fullres:
+      lock: locks/v12.json
+      family: free
+      tau: 0.25
+      kappa: 3.0
+      beta: 0.1
+      lam: 0.0015627292413490084
+      lam_i: 11
+      lam_grid: [1.0e+30, 0.049562027519367925, 0.02623217507848773, 0.009939628254288955, 0.007792015947887888, 0.006609355247118274, 0.00586956701889812, 0.005158654682009786, 0.004719753909446072, 0.003929765824952889, 0.002638688623689219, 0.0015627292413490084, -1.0]
+      paper_test: {cases: 122, mean_dice: 0.8008, windows_mean: 32.4, passes_mean: 68.2, passes_min: 9, passes_max: 179, default_passes_mean: 3095.7,
+                   example: {case: case_00001, windows: 48, mirrored: 12, passes: 132, dice: 0.4715, default_passes: 2560}}
+    umamba_bot:
+      lock: locks/grid_kits_umamba_bot.json
+      family: heavy_grid
+      tau: null
+      kappa: 3.0
+      beta: 0.0
+      lam: 0.001
+      lam_i: 4
+      lam_grid: [0.016, 0.008, 0.004, 0.002, 0.001, 0.0005, 0.00025, 0.000125, 6.25e-05, 3.125e-05, 1.5625e-05, 7.8125e-06, 3.90625e-06, 1.953125e-06, 9.765625e-07, 4.8828125e-07, -1.0]
+      paper_test: {cases: 122, mean_dice: 0.8141, windows_mean: 7.9, passes_mean: 17.6, passes_min: 2, passes_max: 129, default_passes_mean: 3095.7,
+                   example: {case: case_00001, windows: 28, mirrored: 5, passes: 63, dice: 0.4881, default_passes: 2560}}
+  pancreas:
+    nnunet_3d_fullres:
+      lock: locks/v12.json
+      family: free
+      tau: 0.25
+      kappa: 0.3
+      beta: 0.5
+      lam: 0.00014567082064286625
+      lam_i: 11
+      lam_grid: [1.0e+30, 0.19871128294689303, 0.06429190691962555, 0.0559215097757054, 0.045279739457955166, 0.02897216408788851, 0.020545665534353597, 0.014835139256639224, 0.008629072248755398, 0.0020164011800501607, 0.0005934951052796901, 0.00014567082064286625, -1.0]
+      paper_test: {cases: 70, mean_dice: 0.6467, windows_mean: 41.6, passes_mean: 92.9, passes_min: 62, passes_max: 168, default_passes_mean: 687.3,
+                   example: {case: pancreas_021, windows: 41, mirrored: 5, passes: 76, dice: 0.6446, default_passes: 512}}
+    umamba_bot:
+      lock: locks/grid_pancreas_umamba_bot.json
+      family: heavy_grid
+      tau: null
+      kappa: 1000000000.0
+      beta: 0.1
+      lam: 0.008
+      lam_i: 1
+      lam_grid: [0.016, 0.008, 0.004, 0.002, 0.001, 0.0005, 0.00025, 0.000125, 6.25e-05, 3.125e-05, 1.5625e-05, 7.8125e-06, 3.90625e-06, 1.953125e-06, 9.765625e-07, 4.8828125e-07, -1.0]
+      paper_test: {cases: 70, mean_dice: 0.6586, windows_mean: 4.3, passes_mean: 34.3, passes_min: 0, passes_max: 120, default_passes_mean: 687.3,
+                   example: {case: pancreas_021, windows: 2, mirrored: 2, passes: 16, dice: 0.6156, default_passes: 512}}
+  totalseg:
+    nnunet_3d_fullres:
+      lock: locks/v12_totalseg_nnunet_3d_fullres.json
+      family: free
+      tau: 0.25
+      kappa: 1.0
+      beta: 0.5
+      lam: 0.0006101301974599283
+      lam_i: 6
+      lam_grid: [1.0e+30, 0.05166180213284298, 0.017765662388796195, 0.0074328967120275025, 0.004959418042981448, 0.0014115031677760092, 0.0006101301974599283, 0.00015933008981701728, 5.667074396248314e-05, 8.178593867603724e-06, -1.0]
+      paper_test: {cases: 89, mean_dice: 0.9258, windows_mean: 7.0, passes_mean: 52.9, passes_min: 8, passes_max: 97, default_passes_mean: 396.3,
+                   example: {case: s0013, windows: 7, mirrored: 6, passes: 49, dice: 0.9169, default_passes: 192}}
+    umamba_bot:
+      lock: locks/v12_totalseg_umamba_bot.json
+      family: free
+      tau: 0.25
+      kappa: 0.3
+      beta: 0.5
+      lam: 0.0006101301974599283
+      lam_i: 6
+      lam_grid: [1.0e+30, 0.05166180213284298, 0.017765662388796195, 0.0074328967120275025, 0.004959418042981448, 0.0014115031677760092, 0.0006101301974599283, 0.00015933008981701728, 5.667074396248314e-05, 8.178593867603724e-06, -1.0]
+      paper_test: {cases: 89, mean_dice: 0.9368, windows_mean: 7.0, passes_mean: 15.4, passes_min: 1, passes_max: 57, default_passes_mean: 396.3,
+                   example: {case: s0013, windows: 7, mirrored: 0, passes: 7, dice: 0.8881, default_passes: 192}}
+  liver:
+    nnunet_3d_fullres:
+      lock: locks/grid_liver_nnunet_3d_fullres.json
+      family: heavy_grid
+      tau: null
+      kappa: 0.3
+      beta: 0.0
+      lam: 0.0005
+      lam_i: 5
+      lam_grid: [0.016, 0.008, 0.004, 0.002, 0.001, 0.0005, 0.00025, 0.000125, 6.25e-05, 3.125e-05, 1.5625e-05, 7.8125e-06, 3.90625e-06, 1.953125e-06, 9.765625e-07, 4.8828125e-07, -1.0]
+      paper_test: {cases: 33, mean_dice: 0.8386, windows_mean: 28.2, passes_mean: 28.6, passes_min: 3, passes_max: 167, default_passes_mean: 3000.7,
+                   example: {case: liver_10, windows: 5, mirrored: 0, passes: 5, dice: 0.9271, default_passes: 2744}}
+    umamba_bot:
+      lock: locks/v12_liver_umamba_bot.json
+      family: free
+      tau: 0.5
+      kappa: 0.0
+      beta: 0.1
+      lam: 0.009140775755342388
+      lam_i: 2
+      lam_grid: [1.0e+30, 0.02727117896588709, 0.009140775755342388, 0.005706566820155786, 0.004372424389596728, 0.003054517113344079, 0.0020367595977191376, 0.0010380316347438521, 0.0008212959928791473, 0.00042499156099166924, 0.00029819242024331044, 0.00022461383526850757, -1.0]
+      paper_test: {cases: 33, mean_dice: 0.8451, windows_mean: 4.5, passes_mean: 4.5, passes_min: 1, passes_max: 21, default_passes_mean: 3000.7,
+                   example: {case: liver_10, windows: 1, mirrored: 0, passes: 1, dice: 0.9252, default_passes: 2744}}

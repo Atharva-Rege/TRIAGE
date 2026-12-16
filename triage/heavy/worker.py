@@ -323,13 +323,44 @@ def fit_case(heavy, c, spec, force_cpu=False):
     return rows, wins, {"case": c["case"], "k0_dice": k0["mean_dice"], "acc_device": str(dev), "preprocess_s": t_pre, **k0_check, **saved}
 
 
+def fuse_free(heavy, K, M, starts, q_id, q_mir, shape, dev, taper):
+    """Free-window fusion of save_point: the first K windows, mirrored probabilities for the windows in M, Tukey profile, float16 Blend."""
+    blend = Blend(heavy.n_out, shape, dev, torch.float16)
+    for i in range(K):
+        blend.add(starts[i], (q_mir if i in M else q_id)[i], window_profile(heavy.patch, starts[i], shape, float(taper), dev))
+    return blend
+
+
+def free_point(heavy, x, starts, gains, lam, kappa, taper, n_h, floor_h, dev):
+    """Heavy stage of the free-window (v1.2) family at one operating point, running only the passes that point uses (triage.infer).
+    Same blend as fit_case + save_point at that point (tests/test_infer.py): K = windows of the greedy order whose gain is >= lambda,
+    risk mass of the identity pass under the Tukey profile on the heavy device, mirrored iff mirror_set, float16 probabilities."""
+    extra = len(heavy.flips)
+    K = sum(1 for g in gains if g >= lam)
+    shape = x.shape[1:]
+    blend = Blend(heavy.n_out, shape, dev, torch.float16)
+    passes, R, flags = 0, [], []
+    for i in range(K):
+        st = starts[i]
+        rho = window_profile(heavy.patch, st, shape, taper, heavy.device)
+        lg = heavy.window(x, st)
+        q = heavy.prob(lg)
+        R.append(risk_mass(heavy, q, rho, n_h, floor_h))
+        passes += 1
+        m = bool(mirror_set(1, [R[-1]], float(kappa), float(lam), extra))
+        if m:
+            q = heavy.prob(heavy.mirrored(x, st, lg))
+            passes += extra
+        flags.append(m)
+        blend.add(st, q.to(dev, torch.float16), window_profile(heavy.patch, st, shape, float(taper), dev))
+    return blend, K, passes, R, flags
+
+
 def save_point(heavy, c, sv, lams, starts, gains, R, q_id, q_mir, shape, dev, plight, revert, props, gt, n_classes, n_grid):
     lam = float(lams[int(sv["lam_i"])])
     K = sum(1 for g in gains if g >= lam)
     M = set(mirror_set(K, R, float(sv["kappa"]), lam, len(heavy.flips)))
-    blend = Blend(heavy.n_out, shape, dev, torch.float16)
-    for i in range(K):
-        blend.add(starts[i], (q_mir if i in M else q_id)[i], window_profile(heavy.patch, starts[i], shape, float(sv["taper"]), dev))
+    blend = fuse_free(heavy, K, M, starts, q_id, q_mir, shape, dev, sv["taper"])
     t0 = time.perf_counter()
     seg = heavy.export_gpu(blended_logits(heavy, blend, plight, float(sv["beta"]), revert), props, numpy=False)
     sync()

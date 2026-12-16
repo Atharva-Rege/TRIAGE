@@ -3,6 +3,7 @@
 Expected staging layout (any subset; files outside these patterns are refused):
   scout/<ds>/best.pt                    scout checkpoint (runs/<ds>/scout/best.pt)
   scout/<ds>/temperature.json           fitted temperature (runs/<ds>/temperature/temperature.json)
+  scout/<ds>/norm.json                  CT intensity normalisation of the scout's training split (data/scout/<ds>/norm.json; CT datasets)
   locks/*.json                          lock files (results/triage/lock.json, results/triage/locks/*.json)
   fit/<ds>/...                          fit outputs the locks hash (results/triage/<ds>/{fit,fit12,fit13,sim}/<heavy>/...)
   heavy/<ds>/<model>/...                heavy-model folders (plans.json, dataset.json, fold_0/checkpoint_final.pth, recipe)
@@ -11,6 +12,7 @@ Expected staging layout (any subset; files outside these patterns are refused):
 The token is read from the HF_TOKEN environment variable or from the cached `hf auth login`; it is never stored here.
   python tools/upload_weights.py <staging_dir> [--repo HF_USER/TRIAGE] [--private] [--dry-run]
 A SHA256SUMS file is written into the staging folder, uploaded with the weights and printed.
+Check the folder first with `python tools/check_release.py <staging_dir>` (layout of configs/release_points.yaml, locks, checksums).
 """
 import argparse
 import fnmatch
@@ -21,7 +23,7 @@ import sys
 from pathlib import Path
 
 DS = ("amos", "brats", "kits", "pancreas", "totalseg", "liver")
-PATTERNS = ("scout/*/best.pt", "scout/*/temperature.json", "locks/*.json", "fit/*/*", "heavy/*/*/*", "README.md", "SHA256SUMS")
+PATTERNS = ("scout/*/best.pt", "scout/*/temperature.json", "scout/*/norm.json", "locks/*.json", "fit/*/*", "heavy/*/*/*", "README.md", "SHA256SUMS")
 CARD = Path(__file__).resolve().parents[1] / "hf" / "README.md"
 
 

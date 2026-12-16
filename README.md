@@ -131,10 +131,34 @@ pip install -U huggingface_hub
 hf download HF_USER/TRIAGE --local-dir hf_weights
 ```
 
+For inference on your own scans (`triage.infer`, [⚡ Inference](#-inference)) the downloaded folder is used as is:
+
+```text
+hf_weights/
+├── scout/<ds>/best.pt                 # scout checkpoint, <ds> = amos brats kits pancreas totalseg liver
+├── scout/<ds>/temperature.json        # fitted temperature T
+├── scout/<ds>/norm.json               # CT intensity normalisation of the scout's training split (CT datasets)
+├── locks/v12.json, locks/v12_*.json   # locked operating points, freely placed windows
+├── locks/grid_*.json                  # locked operating points, heavy-grid fallback
+├── heavy/<ds>/<heavy>/plans.json      # <heavy> = nnunet_3d_fullres umamba_bot
+├── heavy/<ds>/<heavy>/dataset.json
+├── heavy/<ds>/<heavy>/fold_0/checkpoint_final.pth
+└── SHA256SUMS
+```
+
+Which lock file and operating point $(\tau,\kappa,\beta,\lambda)$ belongs to which (dataset, heavy model), the price grids, the class-size floors and the paper's test cost per pair are in [`configs/release_points.yaml`](configs/release_points.yaml). Check a download (files, checksums, lock values inside the search grids; checkpoints are only stat-ed unless `--full-hash`):
+
+```bash
+python tools/check_release.py hf_weights              # add --full-hash to also hash the checkpoints
+```
+
+To reproduce the paper's pipeline instead, place the files as follows:
+
 | Path in `HF_USER/TRIAGE` | Contents | Place at (repository root) |
 |---|---|---|
 | `scout/<ds>/best.pt` | scout checkpoint per dataset (`amos`, `brats`, `kits`, `pancreas`, `totalseg`, `liver`) | `runs/<ds>/scout/best.pt` |
 | `scout/<ds>/temperature.json` | fitted scout temperature $T$ | `runs/<ds>/temperature/temperature.json` |
+| `scout/<ds>/norm.json` | CT normalisation of the scout's training split | `data/scout/<ds>/norm.json` |
 | `locks/lock.json`, `locks/*.json` | lock files (v1.2 points `v12*.json`, heavy-grid fallback `grid_*.json`) | `results/triage/lock.json`, `results/triage/locks/` |
 | `fit/<ds>/...` | the validation fit outputs the locks hash (`fit/`, `fit12/`, `fit13/`, `sim/` per heavy model) | `results/triage/<ds>/` |
 | `heavy/<ds>/<model>/` | heavy model: `plans.json`, `dataset.json`, `fold_0/checkpoint_final.pth` | see below |
@@ -196,7 +220,31 @@ Repeat with `umamba` (and `data/umamba/...`) for U-Mamba. The transfer tests rea
 
 ## ⚡ Inference
 
-TRIAGE on a test split with a locked operating point (here AMOS with nnU-Net; any dataset `amos brats kits pancreas totalseg liver` and heavy model `nnunet_3d_fullres umamba_bot segresnet`), using the released or your own scout, temperature, heavy model, fit outputs and lock files:
+**On your own scans, with the released weights** (one command; no data index, splits, fit outputs or lock hashes needed). Run it with the scout's environment (`mamba-ssm` >= 2.2, CUDA); the heavy stage runs in the heavy model's environment, taken from `--heavy-python`, `$TRIAGE_HEAVY_PYTHON` or `envs/<nnunet|umamba>/bin/python` if present, else the same python:
+
+```bash
+export PYTHONPATH=$PWD      # or: pip install -e .  (console script triage-infer)
+# CT (amos kits pancreas totalseg liver): one NIfTI per case, a file or a folder of files (a trailing _0000 is dropped from the case id)
+python -m triage.infer --weights hf_weights --dataset amos --heavy nnunet_3d_fullres --input scans/ --output pred/ --device cuda:0
+python -m triage.infer --weights hf_weights --dataset kits --heavy umamba_bot --input case_00001.nii.gz --output pred/ --save-windows
+# BraTS: a case folder with the four sequences (or a folder of case folders)
+triage-infer --weights hf_weights --dataset brats --heavy umamba_bot --input BraTS-GLI-00003-000/ --output pred/
+```
+
+- **BraTS input**: `<case>-t1c.nii.gz`, `<case>-t1n.nii.gz`, `<case>-t2f.nii.gz`, `<case>-t2w.nii.gz` (BraTS 2023 naming), or `<case>_0000.nii.gz` ... `_0003.nii.gz` in the order T1C, T1N (native T1), T2F (FLAIR), T2W; co-registered and skull-stripped like BraTS.
+- **Output**: `pred/<case>.nii.gz` in the input's geometry (written by the heavy model's own exporter; labels as in `heavy/<ds>/<heavy>/dataset.json`) and `pred/<case>.json` with the lock, family and operating point, the number of windows, mirrored windows and passes (and those of heavy TTA), and timings; `--save-windows` adds every window (position, gain, mirrored).
+- **What runs**: the operating point of the pair from `configs/release_points.yaml` and its lock file (freely placed windows, v1.2, for 10 pairs; heavy-grid fallback for KiTS23 and Pancreas with U-Mamba and Liver with nnU-Net); the scout with the training-time preprocessing and temperature; the Dice risk with the training-set class-size floors; the greedy windows at the locked price; selective mirroring; fusion with the scout; export. The code is the paper's test runners' (`triage.heavy.infer_worker`). `--no-mirroring-override` sets $\kappa=0$ (no mirrored passes) and is recorded as a deviation.
+- **Assumptions**: scans like the training data of that dataset (modality, field of view, CT in HU, orientation as stored); the lock's SHA-256 checks of fit outputs and `PLAN.md` are not run (they guard the paper's test runs). The SegResNet AMOS row is not part of the released inference set.
+
+**Smoke test (GPU)**: one case through the command above, with loose checks (passes, output geometry, label range; with a reference label, the Dice against the paper's value for that case). Per-pair commands and expected values: [`RELEASE_SMOKE_TEST.md`](RELEASE_SMOKE_TEST.md).
+
+```bash
+TRIAGE_WEIGHTS=hf_weights TRIAGE_SMOKE_CASE=/path/to/amos_0008.nii.gz TRIAGE_SMOKE_DATASET=amos TRIAGE_SMOKE_HEAVY=nnunet_3d_fullres \
+TRIAGE_SMOKE_REFERENCE=/path/to/labels/amos_0008.nii.gz python -m pytest -q -s tests/test_infer_gpu.py
+python tools/compare_seg.py pred/amos_0008.nii.gz /path/to/labels/amos_0008.nii.gz --dataset amos   # mean Dice as in the paper
+```
+
+**Reproducing the paper's test runs.** TRIAGE on a test split with a locked operating point (here AMOS with nnU-Net; any dataset `amos brats kits pancreas totalseg liver` and heavy model `nnunet_3d_fullres umamba_bot segresnet`), using the released or your own scout, temperature, heavy model, fit outputs and lock files:
 
 ```bash
 export PYTHONPATH=$PWD
@@ -291,18 +339,18 @@ A lock is written once; it refuses to overwrite an existing file. Scout out-of-f
 ## 🧪 Tests
 
 ```bash
-python -m pytest -q -m "not cuda"     # CPU unit tests: geometry, greedy placement, fusion, risk, metrics, splits
-python -m pytest -q                   # also the CUDA tests (Mamba-2 scout forward)
+python -m pytest -q -m "not cuda"     # CPU unit tests: geometry, greedy placement, fusion, risk, metrics, splits, inference CLI and release points
+python -m pytest -q                   # also the CUDA tests (Mamba-2 scout forward; triage.infer smoke test if TRIAGE_WEIGHTS and TRIAGE_SMOKE_CASE are set)
 ```
 
-The tests are skipped when PyTorch is not installed; no data is needed.
+The tests of the CLI, `configs/release_points.yaml`, lock parsing and `tools/check_release.py` (`tests/test_infer.py`) run without PyTorch; the others are skipped when PyTorch is not installed. No data is needed.
 
 ## 🗂 Repository Structure
 
 ```text
 TRIAGE/
 ├── assets/                 # README figure
-├── configs/                # dataset configs, TRIAGE grids and rules (triage*.yaml), heavy-model registry (baselines.yaml), eval tags
+├── configs/                # dataset configs, TRIAGE grids and rules (triage*.yaml), released operating points (release_points.yaml), heavy-model registry, eval tags
 ├── hf/                     # Hugging Face model card
 ├── prereg/                 # pre-registered plans of the three transfer tests (PLAN.md + recorded SHA-256)
 ├── scout/                  # scout network and pipeline
@@ -317,14 +365,16 @@ TRIAGE/
 │   ├── test.py test12.py fallback12.py extra12.py grid_extra.py crop.py knobs.py   # test runners, routers, crop cascade, heavy settings
 │   ├── lesions.py lesion_attr.py robust.py stress.py audit2.py                     # lesion detection and robustness analyses
 │   ├── external.py external_cross.py external_segresnet.py                         # pre-specified transfer tests
+│   ├── infer.py            #   `python -m triage.infer` / `triage-infer`: inference on new scans with the released weights
 │   ├── cli.py cli2.py      #   `python -m triage.cli` (v1/v1.2 pipeline), `triage.cli2` (v2 variant)
 │   ├── envs.py             #   heavy-model environment helpers
-│   ├── heavy/              #   heavy-model wrappers: nnU-Net / U-Mamba, MONAI SegResNet, GPU preprocessing and export, worker
+│   ├── heavy/              #   heavy-model wrappers: nnU-Net / U-Mamba, MONAI SegResNet, GPU preprocessing and export, workers (worker.py, infer_worker.py)
 │   └── timing/             #   timing harness and per-method runners
 ├── scripts/                # shell drivers (setup, preprocessing, scout training, TRIAGE steps, evaluation, timing)
 ├── tests/                  # unit tests
-├── tools/upload_weights.py # Hugging Face upload of the weights
+├── tools/                  # upload_weights.py (Hugging Face upload), check_release.py (weights check), compare_seg.py (Dice vs a reference)
 ├── PLAN.md                 # analysis-plan sections hashed by the lock files
+├── RELEASE_SMOKE_TEST.md   # maintainer check of the released weights on a GPU server
 ├── pyproject.toml  requirements.txt  LICENSE
 ```
 

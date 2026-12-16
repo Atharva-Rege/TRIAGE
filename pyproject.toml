@@ -35,6 +35,7 @@ test = ["pytest"]
 
 [project.scripts]
 scout = "scout.cli:main"
+triage-infer = "triage.infer:main"   # needs the repository checkout (configs/), i.e. pip install -e .
 
 [tool.setuptools.packages.find]
 include = ["scout*", "triage*"]

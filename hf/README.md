@@ -23,6 +23,7 @@ Code: https://github.com/Atharva-Rege/TRIAGE
 |---|---|
 | `scout/<ds>/best.pt` | scout checkpoint (5.5 M parameters, tri-orientation Mamba-2), one per dataset: `amos`, `brats`, `kits`, `pancreas`, `totalseg`, `liver` |
 | `scout/<ds>/temperature.json` | temperature $T$ fitted on the validation split (`{"T": ..., "nll_before": ..., "nll_after": ...}`) |
+| `scout/<ds>/norm.json` | CT intensity normalisation of the scout's training split (CT datasets; `{"p005", "p995", "mean", "std"}`) |
 | `locks/lock.json`, `locks/*.json` | locked operating points $(\tau,\kappa,\beta,\lambda)$ with SHA-256 hashes of configuration, fit outputs and analysis plan (`v12*.json`: freely placed windows; `grid_*.json`: heavy-grid fallback) |
 | `fit/<ds>/...` | validation fit outputs that the locks hash (`fit/`, `fit12/`, `fit13/`, `sim/` per heavy model) |
 | `heavy/<ds>/<model>/` | heavy models (`nnunet_3d_fullres`, `umamba_bot`, `segresnet` on AMOS): `plans.json`, `dataset.json`, `fold_0/checkpoint_final.pth`; one fold, fold 0 = the code's train / validation split |
@@ -33,13 +34,16 @@ Code: https://github.com/Atharva-Rege/TRIAGE
 ```bash
 hf download HF_USER/TRIAGE --local-dir hf_weights
 git clone https://github.com/Atharva-Rege/TRIAGE.git && cd TRIAGE && pip install -e .
-# place the files as described in the repository README ("Pretrained Weights"), prepare the data, then e.g.
+python tools/check_release.py ../hf_weights
+# your own scans (operating point per pair: configs/release_points.yaml)
+python -m triage.infer --weights ../hf_weights --dataset amos --heavy nnunet_3d_fullres --input scans/ --output pred/ --device cuda:0
+# or reproduce the paper's test runs: place the files as described in the repository README ("Pretrained Weights"), prepare the data, then e.g.
 scout predict-scout --ds amos
 python -m triage.test12 test amos nnunet_3d_fullres
 scout evaluate --ds amos --tags triage_nnunet_3d_fullres_v12
 ```
 
-The test runner verifies the lock hashes before running. The heavy models need their own environments (nnU-Net v2, U-Mamba, MONAI); see the repository README.
+`triage.infer` reads the operating point from the lock without its hash checks; the paper's test runners verify the lock hashes before running. The heavy models need their own environments (nnU-Net v2, U-Mamba, MONAI); see the repository README.
 
 ## Intended use and limitations
 
