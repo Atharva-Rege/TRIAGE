@@ -1,0 +1,19 @@
+work: smoke
+cases:
+  train: 4
+  val: 2
+  test: 2
+scout:
+  epochs: 2
+  val_every: 1
+  warmup_epochs: 1
+  num_workers: 2
+per_dataset:
+  amos:
+    scout:
+      epochs: 60
+      val_every: 20
+eval:
+  bootstrap_resamples: 200
+nnunet_epochs: 1
+segmamba_epochs: 2

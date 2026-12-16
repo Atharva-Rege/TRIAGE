@@ -1,0 +1,21 @@
+name: totalseg
+modality: ct
+data_root: ${TRIAGE_DATA}/totalseg_ct
+channels: [ct]
+classes: [background, spleen, kidney_right, kidney_left, gallbladder, liver, stomach, pancreas, adrenal_gland_right, adrenal_gland_left, lung_upper_lobe_left, lung_lower_lobe_left, lung_upper_lobe_right, lung_middle_lobe_right, lung_lower_lobe_right, esophagus, trachea, thyroid_gland, small_bowel, duodenum, colon, urinary_bladder, prostate, kidney_cyst_left, kidney_cyst_right]
+multilabel: false
+split: {seed: 0, official: true}
+grids: {scout: 160, gate_inplane: 64, fusion_downsample: 2, crop_margin: 10, body_hu: -500}
+scout:
+  arch: mamba
+  in_channels: 1
+  out_channels: 25
+  epochs: 400
+  batch_size: 2
+  lr: 0.001
+  weight_decay: 0.05
+  warmup_epochs: 5
+  val_every: 10
+  ds_weights: [1.0, 0.5, 0.25]
+  flip_axes: [0, 1]
+  num_workers: 6

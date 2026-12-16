@@ -1,0 +1,2 @@
+heavies:
+  segresnet: {env: monai, root: monai, trainer: SegResNet, configuration: 3d_fullres, fold: 0, pre_root: monai, datasets: [amos]}

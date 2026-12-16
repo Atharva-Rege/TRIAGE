@@ -1,0 +1,51 @@
+heavies:
+  nnunet_3d_fullres: {env: nnunet, root: nnunet, trainer: nnUNetTrainer, configuration: 3d_fullres, fold: 0}
+  umamba_bot: {env: umamba, root: umamba, trainer: nnUNetTrainerUMambaBot, configuration: 3d_fullres, fold: 0}
+step: 0.5
+mirror_passes: 8
+heavy:
+  min_free_gb: 12.0
+  reserve_gb: 6.0
+  reproduce_min_dice: 0.999
+run:
+  router: risk
+  tapers: [0.25, 0.5, 0.75]
+  betas: [0.0, 0.05, 0.2, 0.5]
+  mirror_modes: [none, all]
+  k_points: [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32]
+  check_cpu_export: true
+fit:
+  tapers: [0.25, 0.5]
+  betas: [0.0, 0.1, 0.5]
+  kappas: [0.0, 0.3, 1.0, 3.0, 10.0, 30.0, 1.0e+9]
+  k_max: 48
+  tolerance: -0.001
+  rule: stable
+sim:
+  taper: 0.5
+  paste_beta: 0.5
+  pool: 2
+  floor_percentile: 5
+  roi_margin_mm: 10.0
+  routers: [oracle, gain, risk, entropy, fg, random, roi]
+  grid_routers: [oracle, gain]
+  lambda_points: 400
+  workers: 20
+  threads: 4
+gates:
+  g0: {tol: 0.002, max_frac: 0.5, plan_max_frac: {brats: 0.3, amos: 0.5}}
+  h2_min_reduction: 4.0
+  g1: {tol: 0.003, max_oracle_ratio: 1.6, min_area_gain_vs_entropy: 0.25}
+timing:
+  volumes: 20
+  repeats: 3
+test:
+  router: risk
+  point: lamstar
+  margin: 0.005
+  bootstrap: 5000
+  seed: 0
+  ablation_kappas: [0.0, 1.0e+9]
+  ablation_betas: [0.0]
+  default_setting: tta1_s0.5
+  knob_settings: [tta0_s0.5, tta0_s0.75, tta0_s1]

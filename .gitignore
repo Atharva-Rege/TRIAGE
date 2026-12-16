@@ -1,0 +1,27 @@
+# data, outputs and environments
+data/
+runs/
+results/
+logs/
+smoke/
+envs/
+third_party/
+hf_staging/
+# weights
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

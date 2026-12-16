@@ -1,0 +1,40 @@
+nsd_tolerance_mm: 2.0
+bootstrap_resamples: 10000
+bootstrap_seed: 0
+main_tags: [scout_only, nnunet_3d_fullres, umamba_bot, umamba_bot_tta1_s0.5, segmamba, segmambav2, triage_nnunet_3d_fullres_risk_lamstar, triage_umamba_bot_risk_lamstar]
+reference_tags: [nnunet_2d, nnunet_3d_lowres, nnunet_cascade, e2enet, fovea, fovea_dense]
+extra_lesionwise_tags: []
+tags:
+  - scout_only
+  - fovea
+  - fovea_dense
+  - nnunet_3d_fullres
+  - nnunet_cascade
+  - nnunet_3d_lowres
+  - nnunet_2d
+  - umamba_bot
+  - umamba_bot_tta1_s0.5
+  - umamba_bot_tta0_s0.75
+  - umamba_bot_tta0_s1
+  - nnunet_3d_fullres_tta0_s0.5
+  - nnunet_3d_fullres_tta0_s0.75
+  - nnunet_3d_fullres_tta0_s1
+  - triage_nnunet_3d_fullres_risk_lamstar
+  - triage_umamba_bot_risk_lamstar
+  - triage_nnunet_3d_fullres_entropy
+  - triage_nnunet_3d_fullres_roi
+  - triage_nnunet_3d_fullres_roi_full
+  - triage_umamba_bot_entropy
+  - triage_umamba_bot_roi
+  - triage_umamba_bot_roi_full
+  - segresnet
+  - segresnet_tta0_s0.5
+  - segresnet_tta0_s0.75
+  - segresnet_tta0_s1
+  - triage_segresnet_risk_lamstar
+  - triage_segresnet_entropy
+  - triage_segresnet_roi
+  - segmamba
+  - segmambav2
+  - e2enet
+optional_tags: [nnunet_cascade, nnunet_3d_lowres, fovea, fovea_dense, segresnet, segresnet_tta0_s0.5, segresnet_tta0_s0.75, segresnet_tta0_s1, triage_segresnet_risk_lamstar, triage_segresnet_entropy, triage_segresnet_roi]

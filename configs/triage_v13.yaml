@@ -1,0 +1,5 @@
+k_max: 100000
+stride: 2
+lambda_start: 0.016
+lambda_factor: 0.5
+lambda_points: 16

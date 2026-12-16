@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "triage-seg"
+version = "1.0.0"
+description = "TRIAGE: Dice-risk-guided window selection for efficient inference with frozen 3D medical image segmenters"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [
+  {name = "Atharva Atul Rege"},
+  {name = "Akhil Sakthieswaran"},
+  {name = "Vanshika Mittal"},
+  {name = "Vani M"},
+  {name = "Jeny Rajan"},
+]
+dependencies = [
+  "torch>=2.0",
+  "numpy",
+  "scipy",
+  "pandas",
+  "nibabel",
+  "pyyaml",
+  "scikit-image",
+  "connected-components-3d",
+]
+
+[project.optional-dependencies]
+scout = ["mamba-ssm>=2.2", "causal-conv1d>=1.4", "einops"]
+nnunet = ["nnunetv2", "acvl-utils"]
+monai = ["monai>=1.3"]
+test = ["pytest"]
+
+[project.scripts]
+scout = "scout.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["scout*", "triage*"]
+
+[tool.ruff]
+line-length = 200
+extend-exclude = ["third_party", "envs", "smoke", "data", "results", "runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E741", "B905", "B008", "E731"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["cuda: needs a CUDA device"]
+addopts = "-p no:cacheprovider"

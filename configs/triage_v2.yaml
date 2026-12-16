@@ -1,0 +1,40 @@
+miss:
+  shrink: 100.0
+  crossfit_folds: 5
+  seed: 0
+  workers: 24
+loop:
+  rounds: 3
+  k_max: 48
+  snap: 8
+fit:
+  tapers: [0.25, 0.5]
+  betas: [0.0, 0.1, 0.5]
+  kappas: [0.0, 0.3, 1.0, 3.0, 10.0, 30.0, 1.0e+9]
+  tolerance: -0.001
+  rule: stable
+  grid: lock
+variants:
+  v1: {risk: r, rounds: 0, unity: false, follow: false}
+  m3: {risk: r, rounds: 0, unity: true, follow: false}
+  m3_recentre: {risk: r, rounds: 3, unity: true, follow: false}
+  m3_m2: {risk: r, rounds: 3, unity: true, follow: true}
+  m1_m3: {risk: miss, rounds: 0, unity: true, follow: false}
+  v2: {risk: miss, rounds: 3, unity: true, follow: true}
+  v2_nopres: {risk: miss_nopres, rounds: 3, unity: true, follow: true, m2_presence: false}
+  v2_pres: {risk: pres, rounds: 3, unity: true, follow: true}
+  m3_m2core: {risk: r, rounds: 3, unity: true, follow: true, band: core}
+  v2core: {risk: miss, rounds: 3, unity: true, follow: true, band: core}
+  p1: {risk: r, rounds: 1, unity: false, follow: false, mode: presence}
+main: [v2]
+ablations: [v1, m3, m3_recentre, m3_m2, m1_m3, v2_nopres, v2_pres, m3_m2core, v2core]
+gates:
+  g5: {min_reduction: 0.2, max_sim_drop: 0.0005}
+  g6: {min_touch_share: 0.3, min_recovered: 0.3, max_window_ratio: 1.25}
+  g7: {max_delta_drop: 0.0005, max_pass_ratio: 1.25}
+  tail_points: 0.01
+stress:
+  seed: 20261014
+  per_case: 2
+  block_frac: 0.5
+  confident_bg: 1.0e-4

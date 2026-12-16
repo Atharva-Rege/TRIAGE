@@ -1,0 +1,21 @@
+name: kits
+modality: ct
+data_root: ${TRIAGE_DATA}/kits23
+channels: [ct]
+classes: [background, kidney, tumor, cyst]
+multilabel: false
+split: {seed: 0, test_fraction: 0.25, val_fraction: 0.1}
+grids: {scout: 160, gate_inplane: 64, fusion_downsample: 2, crop_margin: 10, body_hu: -500}
+scout:
+  arch: mamba
+  in_channels: 1
+  out_channels: 4
+  epochs: 400
+  batch_size: 2
+  lr: 0.001
+  weight_decay: 0.05
+  warmup_epochs: 5
+  val_every: 10
+  ds_weights: [1.0, 0.5, 0.25]
+  flip_axes: [0, 1]
+  num_workers: 6

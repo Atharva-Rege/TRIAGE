@@ -1,0 +1,36 @@
+# Heavy-model registry (dataset ids/names, environments, nnU-Net entry points) read by scout.config.load_baselines().
+# Only the three heavy models TRIAGE wraps are listed: nnU-Net v2 3d_fullres, U-Mamba-Bot and MONAI SegResNet.
+nnunet:
+  env: nnunet
+  work: nnunet
+  dataset_ids: {amos: 501, brats: 502, kits: 503, pancreas: 504, totalseg: 505, liver: 506}
+  dataset_names: {amos: Dataset501_AMOSCT, brats: Dataset502_BraTS23, kits: Dataset503_KiTS23, pancreas: Dataset504_Pancreas, totalseg: Dataset505_TotalSegOrgans, liver: Dataset506_Liver}
+  trainer: nnUNetTrainer
+  smoke_trainer: nnUNetTrainer_1epoch
+  plans: nnUNetPlans
+  configurations:
+    nnunet_3d_fullres: [3d_fullres]
+  entry_points:
+    plan: nnunetv2.experiment_planning.plan_and_preprocess_entrypoints:plan_and_preprocess_entry
+    train: nnunetv2.run.run_training:run_training_entry
+    predict: nnunetv2.inference.predict_from_raw_data:predict_entry_point
+umamba:
+  env: umamba
+  work: umamba
+  dataset_ids: {amos: 501, brats: 502, kits: 503, pancreas: 504, totalseg: 505, liver: 506}
+  dataset_names: {amos: Dataset501_AMOSCT, brats: Dataset502_BraTS23, kits: Dataset503_KiTS23, pancreas: Dataset504_Pancreas, totalseg: Dataset505_TotalSegOrgans, liver: Dataset506_Liver}
+  trainer: nnUNetTrainerUMambaBot
+  smoke_epochs: 1
+  plans: nnUNetPlans
+  configuration: 3d_fullres
+  entry_points:
+    plan: nnunetv2.experiment_planning.plan_and_preprocess_entrypoints:plan_and_preprocess_entry
+    train: nnunetv2.run.run_training:run_training_entry
+    predict: nnunetv2.inference.predict_from_raw_data:predict_entry_point
+    trainer_file: nnunetv2/training/nnUNetTrainer/nnUNetTrainerUMambaBot.py
+monai:
+  env: monai
+  work: monai
+  dataset_names: {amos: Dataset501_AMOSCT, brats: Dataset502_BraTS23, kits: Dataset503_KiTS23, pancreas: Dataset504_Pancreas, totalseg: Dataset505_TotalSegOrgans, liver: Dataset506_Liver}
+  trainer: SegResNet
+  entry: triage.heavy.segresnet
