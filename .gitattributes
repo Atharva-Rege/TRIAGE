@@ -1,0 +1,6 @@
+# Analysis plans and lock-relevant configs are verified by SHA-256: keep them byte-identical on every OS.
+prereg/** -text
+PLAN.md -text
+configs/*.yaml -text
+*.sh text eol=lf
+*.py text eol=lf
