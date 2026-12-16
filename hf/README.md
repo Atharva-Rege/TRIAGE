@@ -15,7 +15,7 @@ pipeline_tag: image-segmentation
 
 Weights for **TRIAGE** (Test-time Risk-Informed Allocation via Greedy Evaluation). TRIAGE makes an unmodified, already trained 3D segmenter (nnU-Net v2 3d_fullres, U-Mamba-Bot, MONAI SegResNet) cheaper at test time: a small whole-volume scout network estimates per voxel, in units of mean Dice, what the heavy model could still gain, and the heavy model runs only on the sliding windows (and mirrored passes) whose expected gain pays for their cost. On 13 dataset-model pairs over BraTS 2023, AMOS, TotalSegmentator, KiTS23, MSD Pancreas and MSD Liver it uses 1 to 13 % of the heavy model's default passes; on the seven organ and brain-tumour pairs it stays within 0.5 Dice points of the heavy model with eight-fold test-time mirroring.
 
-Code: https://github.com/GITHUB_USER/TRIAGE
+Code: https://github.com/Atharva-Rege/TRIAGE
 
 ## Files
 
@@ -32,7 +32,7 @@ Code: https://github.com/GITHUB_USER/TRIAGE
 
 ```bash
 hf download HF_USER/TRIAGE --local-dir hf_weights
-git clone https://github.com/GITHUB_USER/TRIAGE.git && cd TRIAGE && pip install -e .
+git clone https://github.com/Atharva-Rege/TRIAGE.git && cd TRIAGE && pip install -e .
 # place the files as described in the repository README ("Pretrained Weights"), prepare the data, then e.g.
 scout predict-scout --ds amos
 python -m triage.test12 test amos nnunet_3d_fullres

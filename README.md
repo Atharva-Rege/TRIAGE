@@ -4,7 +4,6 @@
 
 [![Paper](https://img.shields.io/badge/Paper-CMPB%20(under%20review)-b31b1b?style=for-the-badge)](#-news)
 [![Data](https://img.shields.io/badge/Data-BraTS%202023%20%7C%20AMOS%20%7C%20TotalSegmentator%20%7C%20KiTS23%20%7C%20MSD-4c9a2a?style=for-the-badge)](#-data)
-[![HF Weights](https://img.shields.io/badge/HF-Weights-ffcc4d?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/HF_USER/TRIAGE)
 [![Code License](https://img.shields.io/badge/Code-Apache--2.0-blue?style=for-the-badge)](LICENSE)
 [![Weights License](https://img.shields.io/badge/Weights-CC%20BY--NC--SA%204.0-lightgrey?style=for-the-badge)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
@@ -101,7 +100,7 @@ The main study is descriptive: the selection rule and the heavy-grid fallback we
 ## ⛏ Installation
 
 ```bash
-git clone https://github.com/GITHUB_USER/TRIAGE.git
+git clone https://github.com/Atharva-Rege/TRIAGE.git
 cd TRIAGE
 conda create -n triage python=3.10 -y
 conda activate triage
@@ -123,6 +122,9 @@ CUDA_HOME=/path/to/cuda TORCH_CUDA_ARCH_LIST=8.9 bash scripts/00_setup.sh
 If you keep your environments elsewhere, symlink them to `envs/<name>`.
 
 ## 🧩 Pretrained Weights
+
+> [!NOTE]
+> The Hugging Face repository with the pretrained weights is being prepared; this section will be updated with its link. `HF_USER` below stands for that repository's owner.
 
 ```bash
 pip install -U huggingface_hub
@@ -340,7 +342,7 @@ We build on [nnU-Net](https://github.com/MIC-DKFZ/nnUNet), [U-Mamba](https://git
 
 ## 📨 Contact
 
-Please open a [GitHub issue](https://github.com/GITHUB_USER/TRIAGE/issues) for questions and bug reports. Corresponding author: Atharva Atul Rege (atharvarege05@gmail.com).
+Please open a [GitHub issue](https://github.com/Atharva-Rege/TRIAGE/issues) for questions and bug reports. Corresponding author: Atharva Atul Rege (atharvarege05@gmail.com).
 
 ## 📜 License
 
