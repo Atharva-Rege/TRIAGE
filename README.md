@@ -29,15 +29,15 @@ Department of Computer Science and Engineering, National Institute of Technology
 
 Official code for **TRIAGE** (Test-time Risk-Informed Allocation via Greedy Evaluation), a test-time procedure that makes an unmodified, already trained 3D segmenter cheaper to run.
 
-- **Task**: 3D CT and MRI segmentation with a frozen sliding-window segmenter (nnU-Net v2 3d_fullres, U-Mamba-Bot, MONAI SegResNet), whose default inference (step 0.5, eight-fold test-time mirroring, "heavy TTA") costs up to thousands of network passes per volume.
+- **Task**: 3D CT and MRI segmentation with a frozen sliding-window segmenter (nnU-Net v2 3d_fullres, U-Mamba-Bot, MONAI SegResNet), whose default inference (step 0.5 with all eight mirrored versions of every window, *full mirroring*) costs up to thousands of network passes per volume.
 - **Idea**: a small whole-volume scout network estimates, per voxel and in units of mean Dice, what the heavy model could still gain; the heavy model runs only where that gain pays for its cost.
-- **Method**: temperature-scaled scout posterior, first-order Dice-weighted Bayes risk, greedy window placement with one price per heavy pass, selective mirroring at the same price, trust-weighted fusion; four scalars fitted on validation data and hash-locked before testing.
-- **Result**: on 13 dataset-model pairs over six public datasets, TRIAGE runs the heavy model on 1 to 13 % of its passes; on the seven organ and brain-tumour pairs it stays within the 0.5-point non-inferiority margin of heavy TTA.
+- **Method**: temperature-scaled scout posterior, first-order Dice-weighted Bayes risk, greedy window placement with one price per heavy pass, selective mirroring at the same price, trust-weighted fusion; up to four parameters fitted on validation data and hash-locked before testing.
+- **Result**: on 13 dataset-model pairs over six public datasets, on the seven organ and brain-tumour pairs TRIAGE is non-inferior to full mirroring (margin 0.5 Dice points) with 1 to 13 % of its passes. It suits large multi-organ scans; **for lesions, the crop cascade with mirroring (`triage/crop.py`) is preferable**, because TRIAGE misses small liver tumours.
 
 <p align="center">
   <img src="assets/method_overview.png" alt="TRIAGE overview" width="95%">
 </p>
-<p align="center"><em>Fig. 1. Overview of TRIAGE. (A) Light stage, once per volume: the scout's temperature-scaled posterior gives the Dice risk, which selects windows with trust profiles. (B) Heavy stage: the frozen heavy model runs once per chosen window, mirrored only where its own residual risk pays for the seven extra passes; its output is blended with the scout posterior. (C) Four scalars are fitted on validation data and locked.</em></p>
+<p align="center"><em>Fig. 1. Overview of TRIAGE. (A) Light stage, once per volume: the scout's temperature-scaled posterior gives the Dice risk, which selects windows with trust profiles. (B) Heavy stage: the frozen heavy model runs once per chosen window, mirrored only where its own residual risk pays for the seven extra passes; its output is blended with the scout posterior. (C) Up to four parameters are fitted on validation data and locked.</em></p>
 
 ## 📖 Contents
 
@@ -63,27 +63,27 @@ Official code for **TRIAGE** (Test-time Risk-Informed Allocation via Greedy Eval
 A test volume is processed in six steps; one *pass* is one run of the heavy model on one window under one flip.
 
 1. **Scout and temperature.** A 5.5 M-parameter U-shaped scout (three convolutional levels, two tri-orientation Mamba-2 levels; `scout/models/`) sees the whole field of view at $160^3$ voxels. Its logits are divided by one temperature $T$ fitted on validation cross-entropy (`scout/train/temperature.py`), giving the posterior $p$.
-2. **Dice-weighted risk.** Correcting a voxel of true class $b$ labelled $a$ raises mean Dice by $\delta(a,b)=(w_a+w_b)/K$ with $w_c=1/(2n_c)$, where $n_c$ is the scout's class size floored at the 5th percentile of training class sizes. The per-voxel risk of keeping the scout label $\hat c(v)$ is
+2. **Dice-weighted risk.** Correcting a voxel of true class $b$ labelled $a$ raises mean Dice by $\delta(a,b)=(\omega_a+\omega_b)/K$ with $\omega_c=1/(2n_c)$ and $\omega_0=0$, where $n_c$ is the scout's class size floored at the 5th percentile of training class sizes. The per-voxel risk of keeping the scout label $\hat c(v)$ is
    $$r(v)=\sum_{b\neq\hat c(v)}p_b(v)\,\delta(\hat c(v),b)$$
    (`triage/gain.py`; nested BraTS regions use the per-region error probability).
 3. **Greedy window selection with a price.** Each window carries a separable Tukey trust profile $\rho_w$ (taper $\tau$). Windows are added greedily by their marginal noisy-OR coverage gain $g(s)=\sum_v\rho_s(v)R(v)$ of the residual risk $R$, until the best gain falls below the price $\lambda$ (at most $k_{\max}=48$ windows; `triage/place.py`, `triage/heavy/v13.py`). Every price selects a prefix of one greedy order.
-4. **Selective mirroring.** After the identity pass on a window, the heavy model's own residual Dice risk $G_w$ in that window decides whether to buy the seven mirrored passes: mirror iff $\kappa\,G_w\ge7\lambda$ (`triage/heavy/worker.py`).
+4. **Selective mirroring.** After the identity pass on a window, the heavy model's own residual Dice risk $G_w$ in that window decides whether to run the seven mirrored passes: mirror iff $\kappa\,G_w\ge7\lambda$ (`triage/heavy/worker.py`).
 5. **Fusion.** Heavy and scout probabilities are blended, $\pi=(\sum_w\rho_w q_w+\beta p)/(\sum_w\rho_w+\beta)$, in the heavy model's preprocessed space; labels are exported with the heavy model's own resampling, ported to the GPU (`triage/fuse.py`, `triage/heavy/gpu_pre.py`).
-6. **Fitting and locking.** $(\tau,\kappa,\beta,\lambda)$ are fitted per pair on the validation split with the real heavy model (`triage/fit.py`). The v1.2 selection rule (`triage/fit12.py`) takes, per $(\tau,\kappa,\beta)$, the largest price whose present-class Dice is within 0.1 points of heavy TTA, with no extra false positives on absent classes, and stays so at every smaller price; the qualifying point with the fewest passes is locked. If no freely placed setting qualifies, the same rule is applied to the heavy model's own step-0.5 grid windows (heavy-grid fallback, `triage/grid12.py`, `triage/fit13.py`). Lock files store the operating point and SHA-256 hashes of the configuration, fit outputs and analysis plan (`PLAN.md`); the test runners refuse to run if any of them changed.
+6. **Fitting and locking.** $(\tau,\kappa,\beta,\lambda)$ are fitted per pair on the validation split with the real heavy model (`triage/fit.py`). The v1.2 selection rule (`triage/fit12.py`) takes, per $(\tau,\kappa,\beta)$, the largest price whose present-class Dice is at most 0.1 points below full mirroring, with no extra false positives on absent classes, and stays so at every smaller price; the qualifying point with the fewest passes is locked. If no freely placed setting qualifies, the same rule is applied to the heavy model's own step-0.5 grid windows (heavy-grid fallback, `triage/grid12.py`, `triage/fit13.py`). Lock files store the operating point and SHA-256 hashes of the configuration, fit outputs and analysis plan (`PLAN.md`); the test runners refuse to run if any of them changed.
 
 ## 🏆 Results
 
-Test results at the locked operating points (paper, Table "Test results at the locked operating point"). Difference: TRIAGE minus heavy TTA (step 0.5, eight-fold mirroring) in mean-Dice points (one point = 0.01 Dice), with bootstrap 95 % CI over volumes. Passes: mean heavy-model passes per volume. $^\S$ heavy-grid fallback.
+Test results at the locked operating points (paper, Table "Test results at the locked operating points"). Difference: TRIAGE minus full mirroring (step 0.5, eight flips) in mean-Dice points (one point = 0.01 Dice), with bootstrap 95 % CI over volumes. Passes: mean heavy-model passes per volume. $^\S$ heavy-grid fallback.
 
 <div align="center">
 
-| Dataset | Heavy model | TRIAGE − heavy TTA [95 % CI] | Passes TRIAGE / heavy TTA | Fewer passes |
+| Dataset | Heavy model | TRIAGE − full mirroring [95 % CI] | Passes TRIAGE / full mirroring | Fewer passes |
 |---|---|:---:|:---:|:---:|
-| BraTS 2023 | nnU-Net | −0.13 [−0.19, −0.07] | 2 / 59 | 31× |
-| BraTS 2023 | U-Mamba | +0.32 [−0.10, +0.91] | 2 / 59 | 29× |
+| BraTS 2023 | nnU-Net | −0.13 [−0.19, −0.07] | 1.9 / 59 | 31× |
+| BraTS 2023 | U-Mamba | +0.32 [−0.10, +0.91] | 2.0 / 59 | 29× |
 | AMOS | nnU-Net | −0.03 [−0.34, +0.28] | 61 / 2082 | 34× |
 | AMOS | U-Mamba | −0.18 [−0.46, +0.11] | 43 / 2082 | 49× |
-| AMOS | SegResNet | −0.21 [−0.47, +0.06] | 6 / 496 | 88× |
+| AMOS | SegResNet | −0.21 [−0.47, +0.06] | 5.7 / 496 | 88× |
 | TotalSegmentator | nnU-Net | +0.23 [−0.00, +0.49] | 53 / 396 | 7× |
 | TotalSegmentator | U-Mamba | −0.07 [−0.28, +0.15] | 15 / 396 | 26× |
 | KiTS23 | nnU-Net | −0.42 [−1.68, +0.83] | 68 / 3096 | 45× |
@@ -91,11 +91,30 @@ Test results at the locked operating points (paper, Table "Test results at the l
 | MSD Pancreas | nnU-Net | −1.06 [−2.30, +0.13] | 93 / 687 | 7× |
 | MSD Pancreas | U-Mamba$^\S$ | −1.52 [−3.21, −0.26] | 34 / 687 | 20× |
 | MSD Liver | nnU-Net$^\S$ | +0.47 [−1.00, +2.45] | 29 / 3001 | 105× |
-| MSD Liver | U-Mamba | +1.19 [−1.86, +5.16] | 4 / 3001 | 674× |
+| MSD Liver | U-Mamba | +1.19 [−1.86, +5.16] | 4.5 / 3001 | 674× |
 
 </div>
 
-The main study is descriptive: the selection rule and the heavy-grid fallback were finalised after test results had been seen. On the six lesion pairs (KiTS23, Pancreas, Liver) the intervals are wide and do not establish non-inferiority; TRIAGE stays close in mean Dice but can miss small isolated lesions (most lost Liver tumours lie outside every window), and on MSD Pancreas with U-Mamba it is significantly below heavy TTA. Of three pre-specified, hash-locked transfer tests, the AMOS configuration on FLARE22 and the TotalSegmentator configuration on AMOS met their non-inferiority hypothesis, while **the AMOS configuration on the TotalSegmentator test split failed** (−0.50 [−1.91, +0.70] points with nnU-Net, −0.61 [−1.92, +0.48] with U-Mamba), with the losses concentrated on a few partial-field-of-view scans. Wall-clock speed-ups are smaller than pass reductions; see the paper for timing.
+**Cheaper settings of the same heavy models**, compared with full mirroring by the same non-inferiority test (margin 0.5 points; settings other than TRIAGE: post hoc):
+
+<div align="center">
+
+| Setting | Organ and brain-tumour pairs that met it (of 7) | Lesion pairs that met it (of 6) | Passes, AMOS with nnU-Net |
+|---|:---:|:---:|:---:|
+| No mirroring | 3 | 0 | 260 |
+| Step 0.8, no mirroring | 2 | 0 | 94 |
+| Step 1.0, mirroring | 2 | 0 | 487 |
+| Crop cascade, no mirroring | 3 | 1 | 71 |
+| Crop cascade, mirroring | 7 | 4 | 570 |
+| **TRIAGE** | 7 | 0 | 61 |
+
+</div>
+
+**How to read these results.** The main study is descriptive, because the selection rule and the heavy-grid fallback were finalised after test results had been seen. On the seven organ and brain-tumour pairs, the mirrored crop cascade needs 2.6 to 35 times as many passes as TRIAGE. On the six lesion pairs non-inferiority of TRIAGE was not shown; on MSD Liver with U-Mamba it detected 68 % of the tumours against 86 % for full mirroring.
+
+**Transfer.** Two of three pre-specified transfer tests met the criterion (AMOS configuration on FLARE22, TotalSegmentator configuration on AMOS). **The AMOS configuration on the TotalSegmentator test split did not** (−0.50 [−1.91, +0.70] points with nnU-Net, −0.61 [−1.92, +0.48] with U-Mamba); the losses were concentrated in a few scans that show only part of the body.
+
+**Time.** Speed-ups are smaller than pass reductions, because preprocessing still runs on the whole volume. On AMOS with nnU-Net, the median validation scan took 9.8 s, against 84.9 s with full and 17.3 s with no mirroring in the same pipeline. These scans are larger than the test scans; adjusted to test-scan size, TRIAGE is about 1.3 times faster than no mirroring. See the paper for all datasets and for timing with GPU preprocessing.
 
 ## ⛏ Installation
 
@@ -232,7 +251,7 @@ triage-infer --weights hf_weights --dataset brats --heavy umamba_bot --input Bra
 ```
 
 - **BraTS input**: `<case>-t1c.nii.gz`, `<case>-t1n.nii.gz`, `<case>-t2f.nii.gz`, `<case>-t2w.nii.gz` (BraTS 2023 naming), or `<case>_0000.nii.gz` ... `_0003.nii.gz` in the order T1C, T1N (native T1), T2F (FLAIR), T2W; co-registered and skull-stripped like BraTS.
-- **Output**: `pred/<case>.nii.gz` in the input's geometry (written by the heavy model's own exporter; labels as in `heavy/<ds>/<heavy>/dataset.json`) and `pred/<case>.json` with the lock, family and operating point, the number of windows, mirrored windows and passes (and those of heavy TTA), and timings; `--save-windows` adds every window (position, gain, mirrored).
+- **Output**: `pred/<case>.nii.gz` in the input's geometry (written by the heavy model's own exporter; labels as in `heavy/<ds>/<heavy>/dataset.json`) and `pred/<case>.json` with the lock, family and operating point, the number of windows, mirrored windows and passes (and those of full mirroring), and timings; `--save-windows` adds every window (position, gain, mirrored).
 - **What runs**: the operating point of the pair from `configs/release_points.yaml` and its lock file (freely placed windows, v1.2, for 10 pairs; heavy-grid fallback for KiTS23 and Pancreas with U-Mamba and Liver with nnU-Net); the scout with the training-time preprocessing and temperature; the Dice risk with the training-set class-size floors; the greedy windows at the locked price; selective mirroring; fusion with the scout; export. The code is the paper's test runners' (`triage.heavy.infer_worker`). `--no-mirroring-override` sets $\kappa=0$ (no mirrored passes) and is recorded as a deviation.
 - **Assumptions**: scans like the training data of that dataset (modality, field of view, CT in HU, orientation as stored); the lock's SHA-256 checks of fit outputs and `PLAN.md` are not run (they guard the paper's test runs). The SegResNet AMOS row is not part of the released inference set.
 
@@ -251,7 +270,7 @@ export PYTHONPATH=$PWD
 scout predict-scout --ds amos                                   # scout posteriors (train / val / test)
 python -m triage.cli light --ds amos --split test               # scout-only segmentation (tag scout_only)
 python -m triage.test12 test amos nnunet_3d_fullres             # TRIAGE at the locked v1.2 point -> tag triage_nnunet_3d_fullres_v12
-python -m triage.test12 report amos nnunet_3d_fullres           # after `scout evaluate` (below): difference to heavy TTA, passes
+python -m triage.test12 report amos nnunet_3d_fullres           # after `scout evaluate` (below): difference to full mirroring, passes
 ```
 
 For the three heavy-grid fallback pairs (KiTS23 and Pancreas with U-Mamba, Liver with nnU-Net):
@@ -266,15 +285,15 @@ The lock is checked before anything runs (`triage.test12.check12`, `triage.grid1
 > [!NOTE]
 > The heavy worker waits for a GPU with at least `heavy.min_free_gb` (12 GB, `configs/triage.yaml`; override with `TRIAGE_MIN_FREE_GB`) and keeps `heavy.reserve_gb` free. Pick the GPU with `TRIAGE_GPU=<index>` or `python -m triage.cli --gpu <index> ...`. Peak use depends on the heavy model's patch size; U-Mamba on AMOS needs the most memory. There is no CPU path for the heavy stage.
 
-**Reference settings of the heavy model** (heavy TTA and the cheaper settings, for comparison):
+**Reference settings of the heavy model** (full mirroring and the cheaper settings, for comparison; code and analysis plans call full mirroring "heavy TTA"):
 
 ```bash
 python -m triage.knobs amos nnunet_3d_fullres test 0 tta1_s0.5 tta0_s0.5 tta0_s0.75 tta0_s1   # <ds> <heavy> <split> <gpu> <settings...>
 python -m triage.cli test-report --ds amos                     # registers the settings as tags, e.g. nnunet_3d_fullres_tta0_s0.5
-python -m triage.heavy.segresnet default --ds amos             # SegResNet heavy TTA on val and test (tag segresnet)
+python -m triage.heavy.segresnet default --ds amos             # SegResNet full mirroring on val and test (tag segresnet)
 ```
 
-nnU-Net heavy TTA is tag `nnunet_3d_fullres`: link `results/triage/amos/knobs/nnunet_3d_fullres/test/tta1_s0.5` to `results/amos/nnunet_3d_fullres/predictions` (U-Mamba heavy TTA is registered as `umamba_bot_tta1_s0.5`).
+nnU-Net with full mirroring is tag `nnunet_3d_fullres`: link `results/triage/amos/knobs/nnunet_3d_fullres/test/tta1_s0.5` to `results/amos/nnunet_3d_fullres/predictions` (U-Mamba with full mirroring is registered as `umamba_bot_tta1_s0.5`).
 
 **Routing baselines and crop cascade** (paper ablations; each router gets TRIAGE's number of windows and mirrored windows per volume):
 
@@ -380,9 +399,9 @@ TRIAGE/
 
 ## ⚠ Limitations
 
-- **Descriptive main study.** The selection rule and the heavy-grid fallback were finalised during development runs that included test-split evaluations; only the three transfer tests were pre-specified, and one of them (AMOS to TotalSegmentator) failed.
-- **Lesions.** On KiTS23, Pancreas and Liver the confidence intervals are wide, small separate lesions can fall outside every window (Liver with U-Mamba), and on Pancreas the scout stays over-confident after temperature scaling; a crop cascade is the better tool there.
-- **Small-volume overhead.** Wall-clock speed-ups are smaller than pass reductions because preprocessing and export still run on the whole volume; on small volumes (BraTS, Pancreas, TotalSegmentator) TRIAGE can be slower than the heavy model without mirroring.
+- **Descriptive main study.** The selection rule and the heavy-grid fallback were finalised during development runs that included test-split evaluations; only the three transfer tests were pre-specified, and one of them (AMOS to TotalSegmentator) did not meet the criterion.
+- **Lesions.** On KiTS23, Pancreas and Liver the confidence intervals are wide, small separate lesions can fall outside every window (Liver with U-Mamba), and on Pancreas the scout stays over-confident after temperature scaling; the crop cascade with mirroring is preferable there.
+- **Small-volume overhead.** Wall-clock speed-ups are smaller than pass reductions because preprocessing and export still run on the whole volume; TRIAGE was slower than the heavy model without mirroring on Pancreas with nnU-Net and on TotalSegmentator, and about as fast on BraTS and KiTS23 with nnU-Net.
 - **Single-fold heavy models.** Every heavy model is one fold of one training run; five-fold ensembles were not tested.
 - The scout's orientation must match the heavy model's; TRIAGE cannot detect a scout-heavy orientation mismatch.
 
